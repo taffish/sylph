@@ -1,4 +1,4 @@
-sylph 1.0.0-r1
+sylph 1.1.0-r1
 
 Purpose:
   Profile metagenomic reads or query containment ANI using explicit databases.
@@ -35,46 +35,45 @@ Prepare a reusable database:
   Add --dry-run first to inspect source, size, checksum and license.
 
   Docker:
-    TAFFISH_CONTAINER_BACKEND=docker \
+    TAFFISH_CONTAINER_BACKEND=docker TAFFISH_SYLPH_AUTO_MOUNT=0 \
     TAFFISH_DOCKER_RUN_ARGS="--user $(id -u):$(id -g) -v $DBROOT:/db-install" \
     taf-sylph sylph-db install --id "$ID" --db-root /db-install
   Podman:
-    TAFFISH_CONTAINER_BACKEND=podman \
+    TAFFISH_CONTAINER_BACKEND=podman TAFFISH_SYLPH_AUTO_MOUNT=0 \
     TAFFISH_PODMAN_RUN_ARGS="--userns keep-id -v $DBROOT:/db-install" \
     taf-sylph sylph-db install --id "$ID" --db-root /db-install
   Apptainer:
-    TAFFISH_CONTAINER_BACKEND=apptainer \
+    TAFFISH_CONTAINER_BACKEND=apptainer TAFFISH_SYLPH_AUTO_MOUNT=0 \
     TAFFISH_APPTAINER_RUN_ARGS="--bind $DBROOT:/db-install" \
     taf-sylph sylph-db install --id "$ID" --db-root /db-install
 
-Read-only reuse (set DBROOT and ID to the prepared member):
-  Docker:
-    TAFFISH_CONTAINER_BACKEND=docker \
-    TAFFISH_DOCKER_RUN_ARGS="-v $DBROOT:/db:ro" \
+Read-only reuse (all three backends; set DBROOT and ID):
+  TAFFISH_SYLPH_DB_PATH="$DBROOT" taf-sylph sylph-db verify-root --db-root /db
+  TAFFISH_SYLPH_DB_PATH="$DBROOT" \
     taf-sylph sylph profile -d "/db/$ID/database.syldb" -r reads.fq.gz -o result.tsv
-  Podman:
-    TAFFISH_CONTAINER_BACKEND=podman \
-    TAFFISH_PODMAN_RUN_ARGS="-v $DBROOT:/db:ro" \
-    taf-sylph sylph profile -d "/db/$ID/database.syldb" -r reads.fq.gz -o result.tsv
-  Apptainer:
-    TAFFISH_CONTAINER_BACKEND=apptainer \
-    TAFFISH_APPTAINER_RUN_ARGS="--bind $DBROOT:/db:ro" \
-    taf-sylph sylph profile -d "/db/$ID/database.syldb" -r reads.fq.gz -o result.tsv
+  Use database.syl2db for a two-stage member. Choose the member explicitly.
+  Discovery: explicit DB_PATH, personal root, site root, /opt/taffish root.
+  The first root is fully checked and mounted at /db:ro; host Python 3 is needed.
+  Bad/empty selected roots fail; no fallback. Large libraries take time to hash.
+  AUTO_MOUNT=0 disables discovery. Manual binds: Docker/Podman -v ROOT:/db:ro;
+  Apptainer --bind ROOT:/db:ro, via the corresponding RUN_ARGS above.
 
 Immediate notes:
   Admins may prepare /usr/local/share/taffish/databases/sylph once; ordinary
   users reuse it read-only. The installer must own its root. Keep parent paths
   traversable for intended readers; detailed UID/backend setup is in README.
-  No automatic discovery or download during analysis: explicit bind + database
-  path selects the resource; omit the bind to disable exposure.
-  Only explicit install/fetch uses network. Re-run to resume; never remove an
-  active install lock. Corrupt/partial members fail verification, not overwrite.
+  Only explicit install/fetch uses network. Re-run to resume. A persistent lock
+  file is normal; do not delete it. Complete staging recovery: sylph-db recover
+  --help. Bad published members block the whole root; no --force or deletion.
   CPU-only native linux/amd64 and linux/arm64; -t sets threads. Reserve space
   for the chosen database and new outputs; conversion creates another database.
   Use fresh output names: upstream -o can overwrite existing files.
   Custom DB: sylph-db import/fetch --help; sylph-tax is separate for taxonomy.
   Paths containing spaces need literal quotes inside the argument, e.g.
     taf-sylph sylph inspect "'data/reference 1.syldb'" -o "'results/info 1.yaml'"
+  Automatic roots use physical paths without spaces; spaces need a manual
+  quoted bind with AUTO_MOUNT=0. Avoid ':' in bind paths (also ',' for Apptainer).
+  See README for full manual-bind, site and recovery setup.
 
 More help:
   taf-sylph sylph profile --help

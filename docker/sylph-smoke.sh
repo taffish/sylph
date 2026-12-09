@@ -54,7 +54,7 @@ make_fixture() {
 
 interfaces() {
     sylph --version > "$tmp/version.txt" 2>&1
-    grep -Fx "sylph 1.0.0" "$tmp/version.txt" >/dev/null
+    test "$(cat "$tmp/version.txt")" = "sylph 1.1.0"
 
     sylph --help > "$tmp/help.txt" 2>&1
     grep -F "Ultrafast genome ANI queries" "$tmp/help.txt" >/dev/null
@@ -208,6 +208,27 @@ resources() {
     python3 /opt/sylph/share/testdata/sylph-db-smoke.py "$tmp"
 }
 
+delta() {
+    make_fixture "$tmp"
+    sylph sketch -g "$tmp/genome.fa.gz" -o "$tmp/db" -t 1
+    sylph profile "$tmp/db.syldb" -r "$tmp/reads.fq.gz" -t 1 -o "$tmp/once.tsv"
+    sylph profile "$tmp/db.syldb" "$tmp/db.syldb" -r "$tmp/reads.fq.gz" -t 1 -o "$tmp/twice.tsv"
+    cmp "$tmp/once.tsv" "$tmp/twice.tsv"
+    sylph profile "$tmp/db.syldb" -r "$tmp/reads.fq.gz" --estimate-read-counts -t 1 -o "$tmp/counts.tsv"
+    python3 - "$tmp/counts.tsv" <<'PY'
+import csv, sys
+with open(sys.argv[1]) as handle:
+    rows = list(csv.DictReader(handle, delimiter="\t"))
+assert len(rows) == 1
+row = rows[0]
+count = float(row["Sequence_abundance"])
+# Official 1.1.0 formula, with tolerance only for printed True_cov rounding.
+expected = float(row["True_cov"]) * 100000 / 150
+assert abs(count - expected) <= 5, (count, expected)
+assert count > 1000 and count.is_integer(), count
+PY
+}
+
 set +e
 (
     set -e
@@ -219,6 +240,7 @@ set +e
         two-stage) two_stage ;;
         parallel) parallel ;;
         resources) resources ;;
+        delta) delta ;;
         *) echo "unknown smoke mode: $mode" >&2; exit 2 ;;
     esac
 ) > "$tmp/stage.log" 2>&1

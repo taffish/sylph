@@ -1,0 +1,6 @@
+{
+  "artifact": "taf-sylph-v1.1.0-r1",
+  "schema": "taffish.build/v1",
+  "source_sha256": "a254fa7c7575d3e58989b1d434d05dfbdac2e3113bab14660bdd227cbd0ee1d4",
+  "wrapper_sha256": "7dbfd4f041135e003f466af630f95d71ab206f28873a5984c56622531e06a2f1"
+}

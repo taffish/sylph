@@ -1,2 +1,37 @@
-<taf-app:container:ghcr.io/taffish/sylph:1.0.0-r1>
+<shell>
+# Read-only discovery selects a root, never a scientific database member.
+taf_sylph_mount() {
+    taf_sy_backend="$1"
+    case "${TAFFISH_SYLPH_AUTO_MOUNT:-1}" in
+        0) return ;;
+        1) ;;
+        *) printf >&2 'taf-sylph: AUTO_MOUNT must be 0 or 1\n'; printf -- '--taffish-sylph-invalid-db'; return ;;
+    esac
+    taf_sy_root="${TAFFISH_SYLPH_DB_PATH:-}"
+    if test -z "$taf_sy_root" && test "${TAFFISH_SYLPH_DB_PATH+x}" != x; then
+        for taf_sy_base in "${TAFFISH_USER_HOME:-${HOME:-}/.local/share/taffish}" "${TAFFISH_SYSTEM_HOME:-/usr/local/share/taffish}" /usr/local/share/taffish /opt/taffish; do
+            taf_sy_candidate="$taf_sy_base/databases/sylph"
+            if test -e "$taf_sy_candidate" || test -L "$taf_sy_candidate"; then taf_sy_root="$taf_sy_candidate"; break; fi
+        done
+        if test -z "$taf_sy_root"; then return; fi
+    fi
+    if test -n "$taf_sy_root"; then
+        taf_sy_root="$(CDPATH= cd -- "$taf_sy_root" 2>/dev/null && pwd -P)" || taf_sy_root=""
+    fi
+    case "$taf_sy_root" in
+        ""|*[!A-Za-z0-9_./+-]*)
+            printf >&2 'taf-sylph: selected root missing or path unsupported; use a physical path without spaces, or disable discovery and bind manually (README)\n'
+            printf -- '--taffish-sylph-invalid-db'; return ;;
+    esac
+    if ! command -v python3 >/dev/null 2>&1 || ! python3 -I -B "::*LOADDIR*::/sylph_resources.py" verify-root --quiet --db-root "$taf_sy_root"; then
+        printf >&2 'taf-sylph: full resource validation failed or host Python 3 unavailable; no fallback/download\n'
+        printf -- '--taffish-sylph-invalid-db'; return
+    fi
+    if test "$taf_sy_backend" = apptainer; then
+        printf -- '--bind=%s:/db:ro' "$taf_sy_root"
+    else
+        printf -- '--volume=%s:/db:ro' "$taf_sy_root"
+    fi
+}
+<taf-app:container:ghcr.io/taffish/sylph:1.1.0-r1$@[docker: --user=$(id -u):$(id -g) $(taf_sylph_mount docker)][podman: --userns=keep-id --user=$(id -u):$(id -g) $(taf_sylph_mount podman)][apptainer: $(taf_sylph_mount apptainer)]>
 sylph ::*ARGV*::

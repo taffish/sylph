@@ -6,24 +6,24 @@ metagenomic profiling and coverage-adjusted containment ANI queries.
 ## Package Identity
 
 - Name / command / kind: `sylph` / `taf-sylph` / `tool`
-- TAFFISH version: `1.0.0-r1`
-- Image: `ghcr.io/taffish/sylph:1.0.0-r1`
-- Upstream: [Sylph](https://github.com/bluenote-1577/sylph), stable [v1.0.0](https://github.com/bluenote-1577/sylph/releases/tag/v1.0.0)
-- Commit: `f2eafcdc1c4d9ab984a4fbee160a772686f02bd9`
+- TAFFISH version: `1.1.0-r1`
+- Image: `ghcr.io/taffish/sylph:1.1.0-r1`
+- Upstream: [Sylph](https://github.com/bluenote-1577/sylph), stable [v1.1.0](https://github.com/bluenote-1577/sylph/releases/tag/v1.1.0)
+- Commit: `fe372600e6b1e5b1c8fe5be5d03f5a5948b4869c`
 - Packaging license: Apache-2.0; upstream: MIT OR Apache-2.0
 
 The versioned source archive is fixed to SHA256
-`dd4ba47906be7f3502b6bec88fa212ba5340b1eefced0192052ef0da82ca3a2d`.
+`41216e57324f299910b0ed2999960f80ca4016d33a0c7b3be4c57069dd31715e`.
 Rust 1.89.0 builds it with `cargo build --locked --release`; the mutable
 upstream `latest` binary is not used. This wrapper does not patch Sylph algorithms.
 
 ## Scope
 
 The complete upstream executable provides `sketch`, `profile`, `query`,
-`inspect` and the new `convert-db-two-screen` command. Version 1.0.0 adds
-two-stage `.syl2db` databases, parallel read sketching and explicit
-`-d/--databases` for profiling/querying. Existing `.syldb` and `.sylsp`
-inputs remain usable.
+`inspect` and `convert-db-two-screen`. Version 1.1.0 fixes estimated read
+counts and duplicate entries from loading the same genome more than once,
+and optimizes profiling. Two-stage `.syl2db`, standard `.syldb` and `.sylsp`
+inputs remain usable. No algorithm or upstream source patch is applied.
 
 No production database, trained model or taxonomy mapping is embedded.
 The official companion [sylph-tax](https://sylph-docs.github.io/sylph-tax-quick-start/)
@@ -55,9 +55,9 @@ retained under `share/licenses/packaging/`.
 ## Installation
 
 After this release is published and indexed, run `taf update`, then
-`taf install sylph 1.0.0-r1`. Use `taf-sylph-v1.0.0-r1` to pin a script to this
+`taf install sylph 1.1.0-r1`. Use `taf-sylph-v1.1.0-r1` to pin a script to this
 release; `taf-sylph` is the alias for the latest locally installed version.
-An administrator may use `taf install --system sylph 1.0.0-r1` with appropriate
+An administrator may use `taf install --system sylph 1.1.0-r1` with appropriate
 site authority. Installing a wrapper does not install a production database.
 
 ## Usage and Command Mode
@@ -112,8 +112,8 @@ The `--estimate-read-counts` result is a rough estimate, not direct read assignm
 ### Fixed member selection and resource rights
 
 A database is a separately versioned, reusable member, not an implicit property
-of the executable. The helper has a fixed 2026-09-14 catalogue with these
-GTDB-derived standard sketches:
+of the executable. The helper has a fixed 2026-12-07 catalogue with these
+GTDB-derived standard and two-stage sketches:
 
 | Member ID | Bytes | Reference |
 | --- | ---: | --- |
@@ -121,6 +121,8 @@ GTDB-derived standard sketches:
 | `gtdb-r232-c200-dbv1` | 25,872,594,195 | GTDB r232, c=200 |
 | `gtdb-r226-c1000-dbv1` | 3,713,953,632 | GTDB r226, c=1000 |
 | `gtdb-r226-c200-dbv1` | 18,414,135,368 | GTDB r226, c=200 |
+| `gtdb-r232-c200-dbv2` | 20,044,737,329 | GTDB r232, c=200, two-stage |
+| `gtdb-r226-c200-dbv2` | 14,272,284,891 | GTDB r226, c=200, two-stage |
 
 `sylph-db list` is offline and prints exact member inventory, source, pinned
 GCS object generation, size, publisher MD5 and resource notice. A
@@ -158,8 +160,10 @@ installer and not group/world-writable.
 
 The short install/reuse commands for all three backends are in
 [the installed help](docs/help.md). For personal installation, Docker's
-rootful engine needs `--user $(id -u):$(id -g)`; rootless Podman needs
-`--userns keep-id`. Rootful Podman instead needs the matching host UID/GID.
+rootful engine uses `--user $(id -u):$(id -g)`; rootless Podman uses
+`--userns keep-id` and the caller UID/GID. These are wrapper defaults.
+For rootful Podman, override with `--userns=host --user UID:GID` in
+`TAFFISH_PODMAN_RUN_ARGS`, using the intended host identity.
 Apptainer normally preserves the invoking user's identity. For a root-owned
 site, the site administrator runs the helper with the matching root identity;
 ordinary users do not need sudo or another download.
@@ -171,6 +175,7 @@ Docker invocation is:
 DBROOT=/usr/local/share/taffish/databases/sylph
 ID=gtdb-r232-c1000-dbv1
 TAFFISH_CONTAINER_BACKEND=docker \
+TAFFISH_SYLPH_AUTO_MOUNT=0 \
 TAFFISH_DOCKER_RUN_ARGS="--user 0:0 -v $DBROOT:/db-install" \
 taf-sylph sylph-db install --id "$ID" --db-root /db-install
 ```
@@ -224,13 +229,34 @@ promotes a verified directory without replacing a destination. No second
 large promotion copy is required. Repeating a completed installation performs
 full verification and is idempotent.
 
-A damaged/partial member, changed identity, active/stale lock, symlink,
-unexpected file or permission drift fails closed. There is no `--force`.
-After confirming no installer is running, the administrator may quarantine
-the exact damaged member/partial cache pair and retry, or use a new ID.
-A process killed abruptly can leave a lock or staging directory; do not remove
-another process's lock automatically. Full verification reads the entire
-database and may take time for a 26 GB member.
+A damaged/partial published member, changed identity, active lock, symlink,
+unexpected file or permission drift fails closed. Installation, idempotent
+reuse, `verify` and `verify-root` all validate **every published member**;
+a bad sibling cannot be silently ignored by installing another ID.
+There is no `--force`. An administrator may quarantine the exact damaged
+member outside the root after confirming no installer is running. Do not
+use a new ID to bypass a bad existing library.
+
+The 0600 `.sylph.lock` is a persistent file with a kernel process lock; its
+presence is normal, and termination releases the lock without unlinking it.
+Private `.downloads` and `.stage-ID-<32 hex digits>` directories are recovery
+evidence, not published members. They are never recursively removed by the
+helper. Restart an interrupted transfer with the same command. A complete
+stage (including READY) can be explicitly promoted without downloading again:
+
+```sh
+taf-sylph sylph-db recover --db-root /db-install --id custom-reference-v1 \
+  --stage .stage-custom-reference-v1-<transaction-id> \
+  --sha256 <verified-database-sha256>
+```
+
+Use the same writable bind and `TAFFISH_SYLPH_AUTO_MOUNT=0` as installation.
+Recovery never overwrites a destination and is idempotent for the expected
+content. Incomplete stages remain for diagnosis; an administrator can inspect
+and import their verified database file with its original source and notice,
+or quarantine the exact stage and retry. Old/unrecognized staging or lock
+layouts are preserved, not guessed at or deleted. Full verification reads
+the complete library and can take time for multi-GB members.
 
 ### Backend usage and write map
 
@@ -250,16 +276,29 @@ unique `/tmp` space and its explicit installation root. Image `/opt`, `/usr`
 and custom mount targets remain read-only without a real bind.
 `/db-install` must never be assumed writable merely because it is named.
 
-Automatic discovery/injection was evaluated and deliberately not enabled:
-multiple database members may coexist, choice affects analysis, and no resource
-should be silently selected or fully rehashed on every wrapper startup.
-The explicit `--db-root` controls preparation; `sylph -d /db/<id>/database.syldb`
-selects analysis input. Omit the optional bind to disable resource exposure.
-Manual fallback is always the upstream command with a compatible explicit path.
-Normal analysis and verification do not download.
+Prepared roots are discovered in this order: explicit `TAFFISH_SYLPH_DB_PATH`,
+`$TAFFISH_USER_HOME/databases/sylph` (default
+`$HOME/.local/share/taffish/databases/sylph`),
+`$TAFFISH_SYSTEM_HOME/databases/sylph` (default
+`/usr/local/share/taffish/databases/sylph`), then `/usr/local/share/taffish`
+and `/opt/taffish` with the same `databases/sylph` suffix. The first existing
+root is resolved to its physical path, fully verified using host Python 3,
+and bound read-only at `/db`. Missing/empty explicit overrides or invalid
+higher-priority roots fail; there is no fallback to a different database.
+This exposes a library, **not** a selected member: always pass the scientific
+choice with `sylph -d /db/<id>/database.syldb` (or `.syl2db`).
+
+`TAFFISH_SYLPH_AUTO_MOUNT=0` disables discovery/verification for installation
+or manual binding. For spaces, use the backend variable with shell quotes
+around the complete bind value. A colon is a backend bind separator; Apptainer
+also treats commas as separators. Shell quoting cannot remove that meaning:
+choose a host path without these separators. Automatic paths allow only
+letters, digits, `_./+-`. No discovered root means
+ordinary local CLI use needs no host Python. No invocation downloads unless
+the user explicitly invokes `install` or `fetch` without a local file.
 
 Native platforms are Linux amd64 and arm64. Docker Desktop runs a Linux VM
-on macOS; Apptainer requires Linux (including Linux arm64), not macOS itself.
+on macOS; Apptainer requires Linux, not macOS itself.
 Platform/backend validation status is recorded below rather than inferred
 from a build or an emulation run.
 
@@ -277,7 +316,7 @@ from a build or an emulation run.
 
 ## Testing
 
-The current smoke manifest has 17 executable probes and 8 exact commands.
+The current smoke manifest has 17 executable probes and 9 exact commands.
 Each command is independent and offline: source identity, stable interfaces,
 single/paired/gzip sketches, lazy raw input, profile/query/inspect, two-stage
 conversion equivalence on a tiny synthetic reference, parallel consistency,
@@ -286,33 +325,11 @@ It uses locally generated synthetic random sequences, not upstream biological
 fixtures. Build-time testing is limited to stable version/help/ldd and a tiny
 CPU data path; no pager, terminal-width or rendering assertions are required.
 
-The current candidate was built from the canonical Action's repository-root
-context on native Linux arm64 (Docker Desktop VM) and native Linux amd64 (xjp).
-Docker normal/read-only smoke passed on both architectures. Native amd64
-Podman normal/read-only and an actual read-only Apptainer SIF made from the
-same candidate OCI also passed: **175 exact commands and 168 real-wrapper
-checks** across the two independent platform/backend evidence axes.
-
-Resource tests include actual writable installation and read-only reuse binds,
-19 administrator-once/ordinary-user permission checks plus 8 exact cleanup
-checks, and real HTTPS connection interruption/Range resumption on all four
-tested native/backend paths. Injected upstream failure preserves exit 37 and
-its visible diagnostic tail; a fake mount marker does not enable installation.
-No production site directory was altered. Python imports were also checked in
-a writable container to confirm they do not create bytecode beneath /opt.
-
-Docker, Podman and Apptainer are PASS for this release; no backend exception
-is used. Arm64 Podman/Apptainer combinations were not separately validated.
-No architecture-specific backend/device/GUI/mount coupling was identified, so
-this does not imply or require the full platform-by-backend Cartesian matrix.
-
-Final image sizes: amd64 128,496,891 bytes; arm64 152,665,218 bytes (uncompressed
-engine inspection). The app occupies about 5 MiB; the remainder is mainly
-Debian/Python/curl runtime. Build sources, compilers and Cargo cache remain in
-the builder only; apt caches/lists and build scratch are removed. The native
-builds retain notices for 120 amd64 / 119 arm64 downloaded crate directories,
-including transitive C library notices. Final tests were rerun after the
-notice, failure-log and bytecode changes.
+Release validation is recorded separately in the maintainer evidence, not
+reused from an older version. It covers native builds, final-image smoke,
+real wrapper output/permissions and resource lifecycle on the supported
+backends. Build sources, compilers and Cargo cache remain in the builder;
+apt lists, archives and build scratch are removed from the runtime image.
 
 Full production GTDB downloads and metagenomic scientific accuracy are not
 validated by these small engineering fixtures. A synthetic transport/storage

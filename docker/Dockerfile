@@ -1,10 +1,14 @@
 FROM rust:1.89.0-slim-bookworm@sha256:d7fc7de78bb8c1469933aeecbf801314d30d7d6e9f0578bba4cfa285bfa37fe6 AS builder
 
-ARG SYLPH_VERSION=1.0.0
-ARG SYLPH_COMMIT=f2eafcdc1c4d9ab984a4fbee160a772686f02bd9
-ARG SYLPH_SHA256=dd4ba47906be7f3502b6bec88fa212ba5340b1eefced0192052ef0da82ca3a2d
+ARG SYLPH_VERSION=1.1.0
+ARG SYLPH_COMMIT=fe372600e6b1e5b1c8fe5be5d03f5a5948b4869c
+ARG SYLPH_SHA256=41216e57324f299910b0ed2999960f80ca4016d33a0c7b3be4c57069dd31715e
 ENV DEBIAN_FRONTEND=noninteractive
 
+# APT is an active Debian repository, not a fully frozen dependency snapshot.
+# Transient mirror failures are retried; do not ignore installation errors.
+# The base digest does not freeze APT. Diagnose TLS/index/mirror failures before
+# changing dependencies; new packages need native builds and runtime validation.
 RUN set -eux; \
     apt-get -o Acquire::Retries=5 update; \
     apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
@@ -19,6 +23,14 @@ RUN set -eux; \
 
 WORKDIR /tmp/sylph-build
 
+# Source SHA256 and Cargo.lock fix upstream identity. For download failures,
+# retry this stage; never remove --locked or the source checksum to recover.
+# Versioned archives and locked crates can disappear. Separate TLS/404/truncated
+# responses from changed content, then check the official tag/commit and lock.
+# Restore only trusted bytes matching the original SHA256/crate checksums; absent
+# originals are a reproducibility gap. New material requires reviewed identity,
+# architecture/dependency/license updates and full applicable release gates,
+# not a new hash, regenerated lock, disabled TLS or a silent latest fallback.
 RUN set -eux; \
     curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL \
       "https://github.com/bluenote-1577/sylph/archive/refs/tags/v${SYLPH_VERSION}.tar.gz" \
@@ -66,7 +78,7 @@ LABEL org.opencontainers.image.title="sylph" \
       org.opencontainers.image.source="https://github.com/bluenote-1577/sylph" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-ARG SYLPH_VERSION=1.0.0
+ARG SYLPH_VERSION=1.1.0
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/sylph/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -87,14 +99,23 @@ RUN set -eux; \
 
 COPY --from=builder /opt/sylph /opt/sylph
 COPY docker/sylph-smoke.sh /opt/sylph/share/testdata/sylph-smoke.sh
-COPY docker/sylph-db.py /opt/sylph/bin/sylph-db
+COPY src/sylph_resources.py /opt/sylph/bin/sylph-db
+# Runtime downloads are explicit: catalog.json pins GCS generations, bytes and
+# publisher checksums, not perpetual availability. A removed object must not be
+# silently replaced; verify the official source/rights and create a new member
+# identity when changing data. Cached/local recovery keeps the original checks.
 COPY docker/sylph-db-catalog.json /opt/sylph/share/db/catalog.json
 COPY docker/sylph-db-smoke.py /opt/sylph/share/testdata/sylph-db-smoke.py
 COPY LICENSE /opt/sylph/share/licenses/packaging/LICENSE-APACHE-2.0
 
+# Only a tiny CPU path is a build gate; comprehensive regressions run afterward
+# on each final native image, never timing/architecture-sensitive benchmarks.
 RUN set -eux; \
+    find /opt/sylph -type d -exec chmod 0755 '{}' +; \
+    find /opt/sylph -type f -exec chmod 0644 '{}' +; \
+    chmod 0755 /opt/sylph/bin/sylph; \
     chmod 0755 /opt/sylph/share/testdata/sylph-smoke.sh /opt/sylph/bin/sylph-db; \
-    grep -F "source_sha256=dd4ba47906be7f3502b6bec88fa212ba5340b1eefced0192052ef0da82ca3a2d" \
+    grep -Fx "source_sha256=41216e57324f299910b0ed2999960f80ca4016d33a0c7b3be4c57069dd31715e" \
       /opt/sylph/share/doc/sylph/source.txt >/dev/null; \
     sylph --version 2>&1 | grep -Fx "sylph ${SYLPH_VERSION}" >/dev/null; \
     sylph --help 2>&1 | grep -F "Ultrafast genome ANI queries" >/dev/null; \

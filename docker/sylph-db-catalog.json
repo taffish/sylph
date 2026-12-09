@@ -1,8 +1,28 @@
 {
   "schema": 1,
-  "snapshot": "2026-09-14",
+  "snapshot": "2026-12-07",
   "scope": "Explicit GTDB r226/r232 pre-sketched members with upstream MD5, not all Sylph database families",
   "members": {
+    "gtdb-r226-c200-dbv2": {
+      "size": 14272284891,
+      "suffix": ".syl2db",
+      "algorithm": "md5",
+      "checksum": "1815389774987c7ce3d713c975a8853f",
+      "source": "https://sylph-docs.github.io/pre%E2%80%90built-databases/",
+      "url": "https://storage.googleapis.com/download/storage/v1/b/sylph-stuff/o/gtdb-r226-c200-dbv2.syl2db?generation=1788908650275277&alt=media",
+      "source_identity": "gtdb-r226-c200-dbv2.syl2db@generation=1788908650275277;md5=1815389774987c7ce3d713c975a8853f",
+      "notice": "Resource: gtdb-r226-c200-dbv2; Sylph pre-sketched GTDB species representatives.\nDatabase source: GTDB; sketch provider: Jim Shaw / Sylph.\nGTDB data license: CC-BY-SA-4.0; https://gtdb.ecogenomic.org/licenses\nhttps://creativecommons.org/licenses/by-sa/4.0/\nThis is a k-mer sketch transformation of the source resource; preserve attribution and share-alike obligations when redistributing derivatives.\nTAFFISH installs the fixed upstream bytes without changing them; no database is redistributed inside the app image.\nSource assemblies may retain their original provider notices; software licensing does not replace resource licensing.\n"
+    },
+    "gtdb-r232-c200-dbv2": {
+      "size": 20044737329,
+      "suffix": ".syl2db",
+      "algorithm": "md5",
+      "checksum": "89ad2dbdd532be81c72e78f5d493d78d",
+      "source": "https://sylph-docs.github.io/pre%E2%80%90built-databases/",
+      "url": "https://storage.googleapis.com/download/storage/v1/b/sylph-stuff/o/gtdb-r232-c200-dbv2.syl2db?generation=1788907742105984&alt=media",
+      "source_identity": "gtdb-r232-c200-dbv2.syl2db@generation=1788907742105984;md5=89ad2dbdd532be81c72e78f5d493d78d",
+      "notice": "Resource: gtdb-r232-c200-dbv2; Sylph pre-sketched GTDB species representatives.\nDatabase source: GTDB; sketch provider: Jim Shaw / Sylph.\nGTDB data license: CC-BY-SA-4.0; https://gtdb.ecogenomic.org/licenses\nhttps://creativecommons.org/licenses/by-sa/4.0/\nThis is a k-mer sketch transformation of the source resource; preserve attribution and share-alike obligations when redistributing derivatives.\nTAFFISH installs the fixed upstream bytes without changing them; no database is redistributed inside the app image.\nSource assemblies may retain their original provider notices; software licensing does not replace resource licensing.\n"
+    },
     "gtdb-r226-c1000-dbv1": {
       "size": 3713953632,
       "suffix": ".syldb",
